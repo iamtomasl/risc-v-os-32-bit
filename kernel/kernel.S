@@ -28,6 +28,7 @@ sbi_call:
     ret
 
 // void putchar(char ch)
+    .global putchar
 putchar:
     addi sp, sp, -16
     sw ra, 12(sp)
@@ -56,14 +57,16 @@ kernel_main:
     sub a2, a2, a0
     call memset
 
-    la s0, .Lhello
-.Lkernel_main_print:
-    // void putchar(char ch)
-    lbu a0, 0(s0)
-    beqz a0, .Lkernel_main_halt
-    call putchar
-    addi s0, s0, 1
-    j .Lkernel_main_print
+    // void printf(const char *fmt, ...)
+    la a0, .Lhello_fmt
+    la a1, .Lworld
+    call printf
+
+    // void printf(const char *fmt, ...)
+    la a0, .Lsum_fmt
+    li a1, 3
+    li a2, 0x1234abcd
+    call printf
 
 .Lkernel_main_halt:
     wfi
@@ -71,5 +74,9 @@ kernel_main:
 
     .section .rodata
 
-.Lhello:
-    .asciz "\n\nHello World!\n"
+.Lhello_fmt:
+    .asciz "\n\nHello %s\n"
+.Lworld:
+    .asciz "World!"
+.Lsum_fmt:
+    .asciz "1 + 2 = %d, %x\n"
