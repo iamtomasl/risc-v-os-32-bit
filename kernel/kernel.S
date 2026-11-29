@@ -1,3 +1,5 @@
+#include "kernel.h"
+
     .section .text.boot, "ax"
 
 // noreturn void boot(void)
@@ -34,6 +36,15 @@ putchar:
     addi sp, sp, 16
     ret
 
+// noreturn void panic(const char *fmt, ...)
+    .global panic
+panic:
+    // void printf(const char *fmt, ...)
+    call printf
+.Lpanic_halt:
+    wfi
+    j .Lpanic_halt
+
 // noreturn void kernel_main(void)
 kernel_main:
     // void *memset(void *buf, u8 c, u32 n)
@@ -43,15 +54,11 @@ kernel_main:
     sub a2, a2, a0
     call memset
 
-    // void printf(const char *fmt, ...)
-    la a0, .Lhello_fmt
-    la a1, .Lworld
-    call printf
+    // noreturn void PANIC(const char *fmt, ...)
+    PANIC("booted!")
 
     // void printf(const char *fmt, ...)
-    la a0, .Lsum_fmt
-    li a1, 3
-    li a2, 0x1234abcd
+    la a0, .Lunreachable
     call printf
 
 .Lkernel_main_halt:
@@ -60,9 +67,5 @@ kernel_main:
 
     .section .rodata
 
-.Lhello_fmt:
-    .asciz "\n\nHello %s\n"
-.Lworld:
-    .asciz "World!"
-.Lsum_fmt:
-    .asciz "1 + 2 = %d, %x\n"
+.Lunreachable:
+    .asciz "unreachable here!\n"
