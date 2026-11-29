@@ -1,5 +1,60 @@
     .text
 
+// void *memset(void *buf, u8 c, u32 n)
+    .global memset
+memset:
+    mv t0, a0
+    add t1, a0, a2
+.Lmemset_loop:
+    beq t0, t1, .Lmemset_done
+    sb a1, 0(t0)
+    addi t0, t0, 1
+    j .Lmemset_loop
+.Lmemset_done:
+    ret
+
+// void *memcpy(void *dst, const void *src, u32 n)
+    .global memcpy
+memcpy:
+    mv t0, a0
+    add t1, a0, a2
+.Lmemcpy_loop:
+    beq t0, t1, .Lmemcpy_done
+    lbu t2, 0(a1)
+    sb t2, 0(t0)
+    addi a1, a1, 1
+    addi t0, t0, 1
+    j .Lmemcpy_loop
+.Lmemcpy_done:
+    ret
+
+// char *strcpy(char *dst, const char *src)
+    .global strcpy
+strcpy:
+    mv t0, a0
+.Lstrcpy_loop:
+    lbu t1, 0(a1)
+    sb t1, 0(t0)
+    addi a1, a1, 1
+    addi t0, t0, 1
+    bnez t1, .Lstrcpy_loop
+    ret
+
+// i32 strcmp(const char *s1, const char *s2)
+    .global strcmp
+strcmp:
+.Lstrcmp_loop:
+    lbu t0, 0(a0)
+    lbu t1, 0(a1)
+    beqz t0, .Lstrcmp_done
+    bne t0, t1, .Lstrcmp_done
+    addi a0, a0, 1
+    addi a1, a1, 1
+    j .Lstrcmp_loop
+.Lstrcmp_done:
+    sub a0, t0, t1
+    ret
+    
 // void printf(const char *fmt, ...)
 //   s0 = fmt cursor
 //   s1 = next variadic argument
