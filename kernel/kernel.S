@@ -45,6 +45,91 @@ panic:
     wfi
     j .Lpanic_halt
 
+// void kernel_entry(void)
+    .balign 4
+kernel_entry:
+    csrw sscratch, sp
+    addi sp, sp, -TRAP_FRAME_SIZE
+    sw ra, TF_RA(sp)
+    sw gp, TF_GP(sp)
+    sw tp, TF_TP(sp)
+    sw t0, TF_T0(sp)
+    sw t1, TF_T1(sp)
+    sw t2, TF_T2(sp)
+    sw t3, TF_T3(sp)
+    sw t4, TF_T4(sp)
+    sw t5, TF_T5(sp)
+    sw t6, TF_T6(sp)
+    sw a0, TF_A0(sp)
+    sw a1, TF_A1(sp)
+    sw a2, TF_A2(sp)
+    sw a3, TF_A3(sp)
+    sw a4, TF_A4(sp)
+    sw a5, TF_A5(sp)
+    sw a6, TF_A6(sp)
+    sw a7, TF_A7(sp)
+    sw s0, TF_S0(sp)
+    sw s1, TF_S1(sp)
+    sw s2, TF_S2(sp)
+    sw s3, TF_S3(sp)
+    sw s4, TF_S4(sp)
+    sw s5, TF_S5(sp)
+    sw s6, TF_S6(sp)
+    sw s7, TF_S7(sp)
+    sw s8, TF_S8(sp)
+    sw s9, TF_S9(sp)
+    sw s10, TF_S10(sp)
+    sw s11, TF_S11(sp)
+
+    // store the interrupted sp, parked in sscratch
+    csrr a0, sscratch
+    sw a0, TF_SP(sp)
+
+    // void handle_trap(struct trap_frame *f)
+    mv a0, sp
+    call handle_trap
+
+    lw ra, TF_RA(sp)
+    lw gp, TF_GP(sp)
+    lw tp, TF_TP(sp)
+    lw t0, TF_T0(sp)
+    lw t1, TF_T1(sp)
+    lw t2, TF_T2(sp)
+    lw t3, TF_T3(sp)
+    lw t4, TF_T4(sp)
+    lw t5, TF_T5(sp)
+    lw t6, TF_T6(sp)
+    lw a0, TF_A0(sp)
+    lw a1, TF_A1(sp)
+    lw a2, TF_A2(sp)
+    lw a3, TF_A3(sp)
+    lw a4, TF_A4(sp)
+    lw a5, TF_A5(sp)
+    lw a6, TF_A6(sp)
+    lw a7, TF_A7(sp)
+    lw s0, TF_S0(sp)
+    lw s1, TF_S1(sp)
+    lw s2, TF_S2(sp)
+    lw s3, TF_S3(sp)
+    lw s4, TF_S4(sp)
+    lw s5, TF_S5(sp)
+    lw s6, TF_S6(sp)
+    lw s7, TF_S7(sp)
+    lw s8, TF_S8(sp)
+    lw s9, TF_S9(sp)
+    lw s10, TF_S10(sp)
+    lw s11, TF_S11(sp)
+    lw sp, TF_SP(sp)
+    sret
+
+// void handle_trap(struct trap_frame *f)
+handle_trap:
+    // noreturn void PANIC(const char *fmt, ...)
+    csrr a1, scause
+    csrr a2, stval
+    csrr a3, sepc
+    PANIC("unexpected trap scause=%x, stval=%x, sepc=%x")
+
 // noreturn void kernel_main(void)
 kernel_main:
     // void *memset(void *buf, u8 c, u32 n)
@@ -54,18 +139,12 @@ kernel_main:
     sub a2, a2, a0
     call memset
 
-    // noreturn void PANIC(const char *fmt, ...)
-    PANIC("booted!")
+    la t0, kernel_entry
+    csrw stvec, t0
 
-    // void printf(const char *fmt, ...)
-    la a0, .Lunreachable
-    call printf
+    unimp
 
 .Lkernel_main_halt:
     wfi
     j .Lkernel_main_halt
 
-    .section .rodata
-
-.Lunreachable:
-    .asciz "unreachable here!\n"
