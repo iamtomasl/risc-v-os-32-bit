@@ -149,8 +149,146 @@ alloc_pages:
     li a1, 0
     tail memset
 
+// void switch_context(u32 *prev_sp, u32 *next_sp)
+switch_context:
+    addi sp, sp, -13 * 4
+    sw ra, 0(sp)
+    sw s0, 4(sp)
+    sw s1, 8(sp)
+    sw s2, 12(sp)
+    sw s3, 16(sp)
+    sw s4, 20(sp)
+    sw s5, 24(sp)
+    sw s6, 28(sp)
+    sw s7, 32(sp)
+    sw s8, 36(sp)
+    sw s9, 40(sp)
+    sw s10, 44(sp)
+    sw s11, 48(sp)
+
+    // swap stacks
+    sw sp, 0(a0)
+    lw sp, 0(a1)
+    
+    lw ra, 0(sp)
+    lw s0, 4(sp)
+    lw s1, 8(sp)
+    lw s2, 12(sp)
+    lw s3, 16(sp)
+    lw s4, 20(sp)
+    lw s5, 24(sp)
+    lw s6, 28(sp)
+    lw s7, 32(sp)
+    lw s8, 36(sp)
+    lw s9, 40(sp)
+    lw s10, 44(sp)
+    lw s11, 48(sp)
+    addi sp, sp, 13 * 4
+    ret
+
+// struct process *create_process(u32 pc)
+create_process:
+    la t0, procs
+    li t1, 0
+    li t2, PROCS_MAX
+    li t3, PROC_SIZE
+    li t5, PROC_UNUSED
+.Lcreate_process_find:
+    beq t1, t2, .Lcreate_process_full
+    lw t4, PROC_STATE(t0)
+    beq t4, t5, .Lcreate_process_found
+    add t0, t0, t3
+    addi t1, t1, 1
+    j .Lcreate_process_find
+
+.Lcreate_process_full:
+    // noreturn void PANIC(const char *fmt, ...)
+    PANIC("no free process slots")
+
+.Lcreate_process_found:
+    // build the initial switch_context frame: ra = pc, s0-s11 = 0
+    add t4, t0, t3
+    addi t4, t4, -13 * 4
+    sw a0, 0(t4)
+    sw zero, 4(t4)
+    sw zero, 8(t4)
+    sw zero, 12(t4)
+    sw zero, 16(t4)
+    sw zero, 20(t4)
+    sw zero, 24(t4)
+    sw zero, 28(t4)
+    sw zero, 32(t4)
+    sw zero, 36(t4)
+    sw zero, 40(t4)
+    sw zero, 44(t4)
+    sw zero, 48(t4)
+
+    addi t1, t1, 1
+    sw t1, PROC_PID(t0)
+    li t5, PROC_RUNNABLE
+    sw t5, PROC_STATE(t0)
+    sw t4, PROC_SP(t0)
+    mv a0, t0
+    ret
+
+// void delay(void)
+delay:
+    li t0, 30000000
+.Ldelay_loop:
+    nop
+    addi t0, t0, -1
+    bnez t0, .Ldelay_loop
+    ret
+
+// noreturn void proc_a_entry(void)
+proc_a_entry:
+    // void printf(const char *fmt, ...)
+    la a0, .Lstarting_a
+    call printf
+
+.Lproc_a_entry_loop:
+    // void putchar(char ch)
+    li a0, 'A'
+    call putchar
+
+    // void switch_context(u32 *prev_sp, u32 *next_sp)
+    la t0, proc_a
+    lw a0, 0(t0)
+    addi a0, a0, PROC_SP
+    la t0, proc_b
+    lw a1, 0(t0)
+    addi a1, a1, PROC_SP
+    call switch_context
+
+    // void delay(void)
+    call delay
+    j .Lproc_a_entry_loop
+
+// noreturn void proc_b_entry(void)
+proc_b_entry:
+    // void printf(const char *fmt, ...)
+    la a0, .Lstarting_b
+    call printf
+
+.Lproc_b_entry_loop:
+    // void putchar(char ch)
+    li a0, 'B'
+    call putchar
+    
+    // void switch_context(u32 *prev_sp, u32 *next_sp)
+    la t0, proc_b
+    lw a0, 0(t0)
+    addi a0, a0, PROC_SP
+    la t0, proc_a
+    lw a1, 0(t0)
+    addi a1, a1, PROC_SP
+    call switch_context
+
+    // void delay(void)
+    call delay
+    j .Lproc_b_entry_loop
+
 // noreturn void kernel_main(void)
-//   s0 = paddr0, s1 = paddr1
 kernel_main:
     // void *memset(void *buf, u8 c, u32 n)
     la a0, __bss
@@ -162,43 +300,49 @@ kernel_main:
     la t0, kernel_entry
     csrw stvec, t0
 
-    // u32 alloc_pages(u32 n)
-    li a0, 2
-    call alloc_pages
-    mv s0, a0
+    // struct process *create_process(u32 pc)
+    la a0, proc_a_entry
+    call create_process
+    la t0, proc_a
+    sw a0, 0(t0)
 
-    // u32 alloc_pages(u32 n)
-    li a0, 1
-    call alloc_pages
-    mv s1, a0
+    // struct process *create_process(u32 pc)
+    la a0, proc_b_entry
+    call create_process
+    la t0, proc_b
+    sw a0, 0(t0)
 
-    // void printf(const char *fmt, ...)
-    la a0, .Lpaddr0_fmt
-    mv a1, s0
-    call printf
-
-    // void printf(const char *fmt, ...)
-    la a0, .Lpaddr1_fmt
-    mv a1, s1
-    call printf
+    // noreturn void proc_a_entry(void)
+    call proc_a_entry
 
     // noreturn void PANIC(const char *fmt, ...)
-    PANIC("booted!")
-
-.Lkernel_main_halt:
-    wfi
-    j .Lkernel_main_halt
+    PANIC("unreachable here!")
 
     .section .rodata
 
-.Lpaddr0_fmt:
-    .asciz "alloc_pages test: paddr0=%x\n"
-.Lpaddr1_fmt:
-    .asciz "alloc_pages test: paddr1=%x\n"
+.Lstarting_a:
+    .asciz "starting process A\n"
+.Lstarting_b:
+    .asciz "starting process B\n"
 
     .data
 
 // u32 next_paddr
 next_paddr:
     .word __free_ram
+
+    .bss
+
+// struct process procs[PROCS_MAX]
+    .balign 16
+procs:
+    .space PROCS_MAX * PROC_SIZE
+
+// struct process *proc_a
+proc_a:
+    .space 4
+
+// struct process *proc_b
+proc_b:
+    .space 4
 

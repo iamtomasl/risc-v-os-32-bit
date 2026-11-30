@@ -39,6 +39,19 @@
 #define TF_SP           120
 #define TRAP_FRAME_SIZE 128
 
+#define PROCS_MAX       8
+#define PROC_UNUSED     0
+#define PROC_RUNNABLE   1
+#define PROC_STACK_SIZE 8192
+
+// struct process { i32 pid; i32 state; u32 sp; u32 reserved; u8 stack[8192]; }
+#define PROC_PID        0
+#define PROC_STATE      4
+#define PROC_SP         8
+#define PROC_RESERVED   12
+#define PROC_STACK      16
+#define PROC_SIZE       (PROC_STACK + PROC_STACK_SIZE)
+
 // noreturn void PANIC(const char *fmt, ...)
 #define PANIC(fmt)                                                            \
     .pushsection .rodata;                                                     \
