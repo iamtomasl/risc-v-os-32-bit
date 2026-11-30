@@ -130,7 +130,27 @@ handle_trap:
     csrr a3, sepc
     PANIC("unexpected trap scause=%x, stval=%x, sepc=%x")
 
+// u32 alloc_pages(u32 n)
+alloc_pages:
+    li t1, PAGE_SIZE
+    mul a2, a0, t1
+    la t0, next_paddr
+    lw a0, 0(t0)
+    add t2, a0, a2
+    sw t2, 0(t0)
+
+    la t3, __free_ram_end
+    bleu t2, t3, .Lalloc_pages_zero
+    // noreturn void PANIC(const char *fmt, ...)
+    PANIC("out of memory")
+
+.Lalloc_pages_zero:
+    // void *memset(void *buf, u8 c, u32 n)
+    li a1, 0
+    tail memset
+
 // noreturn void kernel_main(void)
+//   s0 = paddr0, s1 = paddr1
 kernel_main:
     // void *memset(void *buf, u8 c, u32 n)
     la a0, __bss
@@ -142,9 +162,43 @@ kernel_main:
     la t0, kernel_entry
     csrw stvec, t0
 
-    unimp
+    // u32 alloc_pages(u32 n)
+    li a0, 2
+    call alloc_pages
+    mv s0, a0
+
+    // u32 alloc_pages(u32 n)
+    li a0, 1
+    call alloc_pages
+    mv s1, a0
+
+    // void printf(const char *fmt, ...)
+    la a0, .Lpaddr0_fmt
+    mv a1, s0
+    call printf
+
+    // void printf(const char *fmt, ...)
+    la a0, .Lpaddr1_fmt
+    mv a1, s1
+    call printf
+
+    // noreturn void PANIC(const char *fmt, ...)
+    PANIC("booted!")
 
 .Lkernel_main_halt:
     wfi
     j .Lkernel_main_halt
+
+    .section .rodata
+
+.Lpaddr0_fmt:
+    .asciz "alloc_pages test: paddr0=%x\n"
+.Lpaddr1_fmt:
+    .asciz "alloc_pages test: paddr1=%x\n"
+
+    .data
+
+// u32 next_paddr
+next_paddr:
+    .word __free_ram
 
