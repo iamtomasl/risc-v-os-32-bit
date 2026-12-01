@@ -231,6 +231,48 @@ create_process:
     mv a0, t0
     ret
 
+// void yield(void)
+yield:
+    la t0, current_proc
+    lw t1, 0(t0)
+    la t2, idle_proc
+    lw t2, 0(t2)
+
+    // round-robin search for a runnable process after the current one
+    lw a5, PROC_PID(t1)
+    la a3, procs
+    li a2, PROC_SIZE
+    li a4, PROC_RUNNABLE
+    li t4, PROCS_MAX
+    li t3, 0
+.Lyield_find:
+    beq t3, t4, .Lyield_switch
+    add t5, a5, t3
+    remu t5, t5, t4
+    mul t5, t5, a2
+    add t5, t5, a3
+    lw t6, PROC_STATE(t5)
+    bne t6, a4, .Lyield_next
+    lw t6, PROC_PID(t5)
+    bgtz t6, .Lyield_take
+.Lyield_next:
+    addi t3, t3, 1
+    j .Lyield_find
+.Lyield_take:
+    mv t2, t5
+
+.Lyield_switch:
+    beq t2, t1, .Lyield_return
+    sw t2, 0(t0)
+
+    // void switch_context(u32 *prev_sp, u32 *next_sp)
+    addi a0, t1, PROC_SP
+    addi a1, t2, PROC_SP
+    tail switch_context
+
+.Lyield_return:
+    ret
+
 // void delay(void)
 delay:
     li t0, 30000000
@@ -251,14 +293,8 @@ proc_a_entry:
     li a0, 'A'
     call putchar
 
-    // void switch_context(u32 *prev_sp, u32 *next_sp)
-    la t0, proc_a
-    lw a0, 0(t0)
-    addi a0, a0, PROC_SP
-    la t0, proc_b
-    lw a1, 0(t0)
-    addi a1, a1, PROC_SP
-    call switch_context
+    // void yield(void)
+    call yield
 
     // void delay(void)
     call delay
@@ -275,14 +311,8 @@ proc_b_entry:
     li a0, 'B'
     call putchar
     
-    // void switch_context(u32 *prev_sp, u32 *next_sp)
-    la t0, proc_b
-    lw a0, 0(t0)
-    addi a0, a0, PROC_SP
-    la t0, proc_a
-    lw a1, 0(t0)
-    addi a1, a1, PROC_SP
-    call switch_context
+    // void yield(void)
+    call yield
 
     // void delay(void)
     call delay
@@ -301,22 +331,27 @@ kernel_main:
     csrw stvec, t0
 
     // struct process *create_process(u32 pc)
+    li a0, 0
+    call create_process
+    sw zero, PROC_PID(a0)
+    la t0, idle_proc
+    sw a0, 0(t0)
+    la t0, current_proc
+    sw a0, 0(t0)
+
+    // struct process *create_process(u32 pc)
     la a0, proc_a_entry
     call create_process
-    la t0, proc_a
-    sw a0, 0(t0)
 
     // struct process *create_process(u32 pc)
     la a0, proc_b_entry
     call create_process
-    la t0, proc_b
-    sw a0, 0(t0)
 
-    // noreturn void proc_a_entry(void)
-    call proc_a_entry
+    // void yield(void)
+    call yield
 
     // noreturn void PANIC(const char *fmt, ...)
-    PANIC("unreachable here!")
+    PANIC("switched to idle process")
 
     .section .rodata
 
@@ -338,11 +373,11 @@ next_paddr:
 procs:
     .space PROCS_MAX * PROC_SIZE
 
-// struct process *proc_a
-proc_a:
+// struct process *current_proc
+current_proc:
     .space 4
 
-// struct process *proc_b
-proc_b:
+// struct process *idle_proc
+idle_proc:
     .space 4
 
