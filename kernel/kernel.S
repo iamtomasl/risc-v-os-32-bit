@@ -48,7 +48,7 @@ panic:
 // void kernel_entry(void)
     .balign 4
 kernel_entry:
-    csrw sscratch, sp
+    csrrw sp, sscratch, sp
     addi sp, sp, -TRAP_FRAME_SIZE
     sw ra, TF_RA(sp)
     sw gp, TF_GP(sp)
@@ -84,6 +84,10 @@ kernel_entry:
     // store the interrupted sp, parked in sscratch
     csrr a0, sscratch
     sw a0, TF_SP(sp)
+
+    // reset sscratch to the top of the kernel stack
+    addi a0, sp, TRAP_FRAME_SIZE
+    csrw sscratch, a0
 
     // void handle_trap(struct trap_frame *f)
     mv a0, sp
@@ -264,6 +268,11 @@ yield:
 .Lyield_switch:
     beq t2, t1, .Lyield_return
     sw t2, 0(t0)
+
+    // point sscratch at the top of the next process's kernel stack
+    li t3, PROC_SIZE
+    add t3, t2, t3
+    csrw sscratch, t3
 
     // void switch_context(u32 *prev_sp, u32 *next_sp)
     addi a0, t1, PROC_SP
