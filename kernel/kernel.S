@@ -190,8 +190,93 @@ switch_context:
     addi sp, sp, 13 * 4
     ret
 
+// void map_page(u32 *table1, u32 vaddr, u32 paddr, u32 flags)
+//   s0 = &table1[vpn1]
+//   s1 = vaddr
+//   s2 = paddr
+//   s3 = flags
+map_page:
+    addi sp, sp, -32
+    sw ra, 28(sp)
+    sw s0, 24(sp)
+    sw s1, 20(sp)
+    sw s2, 16(sp)
+    sw s3, 12(sp)
+
+    mv s1, a1
+    mv s2, a2
+    mv s3, a3
+
+    li t0, PAGE_SIZE - 1
+    and t1, s1, t0
+    beqz t1, .Lmap_page_vaddr_aligned
+    // noreturn void PANIC(const char *fmt, ...)
+    mv a1, s1
+    PANIC("unaligned vaddr %x")
+
+.Lmap_page_vaddr_aligned:
+    and t1, s2, t0
+    beqz t1, .Lmap_page_paddr_aligned
+    // noreturn void PANIC(const char *fmt, ...)
+    mv a1, s2
+    PANIC("unaligned paddr %x")
+
+.Lmap_page_paddr_aligned:
+    srli t0, s1, 22
+    slli t0, t0, 2
+    add s0, a0, t0
+
+    lw t0, 0(s0)
+    andi t0, t0, PAGE_V
+    bnez t0, .Lmap_page_leaf
+
+    // u32 alloc_pages(u32 n)
+    li a0, 1
+    call alloc_pages
+
+    // link the new second-level table into table1[vpn1]
+    srli a0, a0, 12
+    slli a0, a0, 10
+    ori a0, a0, PAGE_V
+    sw a0, 0(s0)
+
+.Lmap_page_leaf:
+    // locate table0[vpn0]
+    lw t0, 0(s0)
+    srli t0, t0, 10
+    slli t0, t0, 12
+    srli t1, s1, 12
+    andi t1, t1, 0x3ff
+    slli t1, t1, 2
+    add t0, t0, t1
+
+    srli t1, s2, 12
+    slli t1, t1, 10
+    or t1, t1, s3
+    ori t1, t1, PAGE_V
+    sw t1, 0(t0)
+
+    lw ra, 28(sp)
+    lw s0, 24(sp)
+    lw s1, 20(sp)
+    lw s2, 16(sp)
+    lw s3, 12(sp)
+    addi sp, sp, 32
+    ret
+
 // struct process *create_process(u32 pc)
+//   s0 = proc
+//   s1 = page_table
+//   s2 = paddr
+//   s3 = __free_ram_end
 create_process:
+    addi sp, sp, -32
+    sw ra, 28(sp)
+    sw s0, 24(sp)
+    sw s1, 20(sp)
+    sw s2, 16(sp)
+    sw s3, 12(sp)
+
     la t0, procs
     li t1, 0
     li t2, PROCS_MAX
@@ -232,7 +317,38 @@ create_process:
     li t5, PROC_RUNNABLE
     sw t5, PROC_STATE(t0)
     sw t4, PROC_SP(t0)
-    mv a0, t0
+    mv s0, t0
+
+    // u32 alloc_pages(u32 n)
+    li a0, 1
+    call alloc_pages
+    mv s1, a0
+
+    // identity-map the kernel and free ram
+    la s2, __kernel_base
+    la s3, __free_ram_end
+.Lcreate_process_map:
+    bgeu s2, s3, .Lcreate_process_mapped
+    // void map_page(u32 *table1, u32 vaddr, u32 paddr, u32 flags)
+    mv a0, s1
+    mv a1, s2
+    mv a2, s2
+    li a3, PAGE_R | PAGE_W | PAGE_X
+    call map_page
+    li t0, PAGE_SIZE
+    add s2, s2, t0
+    j .Lcreate_process_map
+
+.Lcreate_process_mapped:
+    sw s1, PROC_PAGE_TABLE(s0)
+    mv a0, s0
+
+    lw ra, 28(sp)
+    lw s0, 24(sp)
+    lw s1, 20(sp)
+    lw s2, 16(sp)
+    lw s3, 12(sp)
+    addi sp, sp, 32
     ret
 
 // void yield(void)

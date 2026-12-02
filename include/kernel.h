@@ -39,6 +39,13 @@
 #define TF_SP           120
 #define TRAP_FRAME_SIZE 128
 
+#define SATP_SV32       (1 << 31)
+#define PAGE_V          (1 << 0)
+#define PAGE_R          (1 << 1)
+#define PAGE_W          (1 << 2)
+#define PAGE_X          (1 << 3)
+#define PAGE_U          (1 << 4)
+
 #define PROCS_MAX       8
 #define PROC_UNUSED     0
 #define PROC_RUNNABLE   1
@@ -48,7 +55,7 @@
 #define PROC_PID        0
 #define PROC_STATE      4
 #define PROC_SP         8
-#define PROC_RESERVED   12
+#define PROC_PAGE_TABLE 12
 #define PROC_STACK      16
 #define PROC_SIZE       (PROC_STACK + PROC_STACK_SIZE)
 
